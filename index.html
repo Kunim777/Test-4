@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>The Next Chapter | Trip Pairing</title>
+
+<!-- Choices.js for searchable dropdowns -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/choices.js/public/assets/styles/choices.min.css">
+
+<!-- Firebase (compat builds for simplicity) -->
+<script src="https://www.gstatic.com/firebasejs/10.12.3/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.3/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.3/firebase-database-compat.js"></script>
+
+<style>
+:root { --blue:#0033A1; --white:#fff; --gray:#e8ebf1; --muted:#56607a; }
+*{box-sizing:border-box}
+body{margin:0;font-family:Segoe UI,Inter,Arial,sans-serif;background:var(--white);color:#222;}
+.wrapper{max-width:760px;margin:40px auto;padding:24px}
+.card{background:#fff;border:1px solid var(--gray);border-radius:16px;box-shadow:0 6px 18px rgba(0,0,0,.08);padding:28px}
+h1{color:var(--blue);margin:0 0 6px}
+h2{margin:6px 0 18px;color:#111}
+p{color:#444;margin:0 0 16px}
+label{display:block;margin:14px 0 6px;font-weight:600}
+input,select{width:100%;padding:12px 14px;border:1px solid var(--gray);border-radius:10px;font-size:15px}
+.btn{background:var(--blue);color:#fff;border:0;padding:12px 18px;border-radius:10px;font-weight:700;cursor:pointer}
+.btn.secondary{background:#5b647a}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.hidden{display:none}
+.center{text-align:center}
+.thank{font-size:36px;font-weight:800;color:var(--blue)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.note{color:#56607a;font-size:13px}
+.err{color:#c02929;font-size:14px;margin-top:6px}
+hr{border:0;border-top:1px solid var(--gray);margin:18px 0}
+table{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}
+th,td{border:1px solid var(--gray);padding:8px;text-align:left}
+th{background:#f8f9fb;color:#333}
+/* Top-right admin buttons */
+.csv-btn{
+  position:fixed; top:12px; right:12px; z-index:9999;
+  background:#0f1a33; color:#fff; border:0;
+  padding:8px 10px; border-radius:999px; font-weight:700;
+  font-size:12px; box-shadow:0 2px 8px rgba(0,0,0,.2);
+}
+.csv-btn.hidden{display:none}
+#adminBtn.csv-btn{ right:78px; }
+</style>
+</head>
+<body>
+
+<!-- Admin-only quick buttons -->
+<button id="adminBtn" class="csv-btn hidden" title="Admin Console">Admin</button>
+<button id="downloadBtn" class="csv-btn hidden" title="Download CSV">CSV ⭳</button>
+
+<div class="wrapper">
+
+  <!-- LOGIN (page 1) -->
+  <div id="loginCard" class="card">
+    <h1>The Next Chapter</h1>
+    <h2>Trip Pairing System</h2>
+    <p class="note">Enter your work email and select your gender to continue.</p>
+
+    <label for="emailInput">Work email</label>
+    <input type="email" id="emailInput" placeholder="you@company.com" autocomplete="email">
+
+    <label for="genderSelect">Gender</label>
+    <select id="genderSelect">
+      <option value="" selected disabled>Choose…</option>
+      <option value="Male">Male</option>
+      <option value="Female">Female</option>
+    </select>
+
+    <div style="margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <button class="btn" id="loginBtn">Continue</button>
+      <span id="loginMsg" class="err"></span>
+    </div>
+  </div>
+
+  <!-- FORM (page 2) -->
+  <div id="formCard" class="card hidden">
+    <h1>The Next Chapter</h1>
+    <h2>Trip Pairing System</h2>
+    <p class="note">This site provides options for selecting the team member you wish to pair with at the off-site session. Kindly ensure you have agreed with your partner.</p>
+
+    <div class="row">
+      <div>
+        <label for="yourName">Your name</label>
+        <select id="yourName"></select>
+      </div>
+      <div>
+        <label for="pairName">Your roommate</label>
+        <select id="pairName"></select>
+      </div>
+    </div>
+
+    <div style="margin-top:18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <button class="btn" id="doneBtn">Done</button>
+      <span id="status" class="err"></span>
+    </div>
+
+    <hr>
+
+    <details>
+      <summary class="note">Local debug (this device)</summary>
+      <div style="margin-top:10px">
+        <button class="btn secondary" id="resetLocal">Reset local used names</button>
+        <button class="btn secondary" id="showData">Show local records</button>
+        <div id="tableWrap"></div>
+      </div>
+    </details>
+  </div>
+
+  <!-- THANK YOU (page 3) -->
+  <div id="thankCard" class="card hidden center">
+    <div class="thank">THANK YOU</div>
+    <p class="note">Your pairing has been recorded.</p>
+  </div>
+
+  <!-- ADMIN CONSOLE (page 4) -->
+  <div id="adminCard" class="card hidden">
+    <h1>The Next Chapter</h1>
+    <h2>Admin Console</h2>
+    <p class="note">
+      This table shows <span id="adminDataMode">REMOTE (all devices)</span> records.
+    </p>
+
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+      <button class="btn" id="adminRefreshBtn">Refresh</button>
+      <button class="btn secondary" id="adminExportCsvBtn">Export CSV</button>
+    </div>
+
+    <div id="adminTableWrap"></div>
+  </div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/choices.js/public/assets/scripts/choices.min.js"></script>
+<script>
+/* ===================== CONFIG ===================== */
+/** Admins (case-insensitive) **/
+const ADMIN_EMAILS = ["torgbork@stanbic.com.gh","goodmann@stanbic.com.gh"];
+
+/** Allow-list (case-insensitive). Full list you provided (admins included at the end). **/
+const EMAIL_ALLOWLIST = [
+  "wujangia@stanbic.com.gh","adamsc@STANBIC.COM.GH","dordziec@stanbic.com.gh","dapaahc@STANBIC.COM.GH","daflisog@stanbic.com.gh","adu-gyamfib@STANBIC.COM.GH","agbekop@STANBIC.COM.GH","adudl@stanbic.com.gh","tettehr@STANBIC.COM.GH","aidoo-quarcoopomed@STANBIC.COM.GH","kutin-boatengsnra@STANBIC.COM.GH","adukpov@STANBIC.COM.GH","boisonc@STANBIC.COM.GH","michaelt@STANBIC.COM.GH","asimenua@STANBIC.COM.GH","gyamfi-bediakom@STANBIC.COM.GH","puopilam@STANBIC.COM.GH","newmanw@STANBIC.COM.GH","aryeeteyr@STANBIC.COM.GH","sumbop@STANBIC.COM.GH","dadsonn@STANBIC.COM.GH","inusahs@STANBIC.COM.GH","njorgnaby@STANBIC.COM.GH","wellingtonk@STANBIC.COM.GH","harrisona@STANBIC.COM.GH","alhassane@STANBIC.COM.GH","dakurahe@STANBIC.COM.GH","okines@STANBIC.COM.GH","fouillardm@STANBIC.COM.GH","pobi@stanbic.com.gh","hardingr@STANBIC.COM.GH","atsunyog@STANBIC.COM.GH","dawform@STANBIC.COM.GH","osahk@STANBIC.COM.GH","koduad@STANBIC.COM.GH","aggora@stanbic.com.gh","osei-frimpongb@STANBIC.COM.GH","quashiee@STANBIC.COM.GH","okyereg@STANBIC.COM.GH","kweku-duahb@STANBIC.COM.GH","zengc@stanbic.com.gh","manua@STANBIC.COM.GH","owusu-adjeio@STANBIC.COM.GH","onias@STANBIC.COM.GH","offeip@STANBIC.COM.GH","mohammeda@STANBIC.COM.GH","bosomtwes@STANBIC.COM.GH","ziblims@STANBIC.COM.GH","tsirim@STANBIC.COM.GH","kambiref@STANBIC.COM.GH","mcestod-dotsec@STANBIC.COM.GH","tetteyf@STANBIC.COM.GH","bimpehk@STANBIC.COM.GH","asarep@STANBIC.COM.GH","nasirdeenn@STANBIC.COM.GH","hassanf@STANBIC.COM.GH","agyemangj2@STANBIC.COM.GH","agyei-owusui@STANBIC.COM.GH","kpenem@STANBIC.COM.GH","amponsaha@STANBIC.COM.GH","jaiseyj@STANBIC.COM.GH","kyeremehr@STANBIC.COM.GH","amoquandoh-ocranr@STANBIC.COM.GH","addos@STANBIC.COM.GH","boatengka@STANBIC.COM.GH","takyie@STANBIC.COM.GH","aduamas@STANBIC.COM.GH","dorworshiem@STANBIC.COM.GH","quarshiem@STANBIC.COM.GH","ackumeyp@STANBIC.COM.GH","addo-quayee@STANBIC.COM.GH","borteyborketeye@STANBIC.COM.GH","kassimy@STANBIC.COM.GH","adjeisa@STANBIC.COM.GH","dzikunup@STANBIC.COM.GH","nyarkose@STANBIC.COM.GH","aak-ibrahimq@STANBIC.COM.GH","ampahg@STANBIC.COM.GH","austinc@STANBIC.COM.GH","osahe@STANBIC.COM.GH","mutawakila@STANBIC.COM.GH","acheampongp@STANBIC.COM.GH","boatengba@STANBIC.COM.GH","esselp@STANBIC.COM.GH","gharteyn@STANBIC.COM.GH","apenahierw@STANBIC.COM.GH","fuseiniw@STANBIC.COM.GH","laryeaca@STANBIC.COM.GH","dan-braimahp@STANBIC.COM.GH","yahayays@STANBIC.COM.GH","musaha2@STANBIC.COM.GH","torgbork@stanbic.com.gh","ayikud@STANBIC.COM.GH","ako-nair@STANBIC.COM.GH","achampongf@STANBIC.COM.GH","adjepongg@STANBIC.COM.GH","alhassanu@STANBIC.COM.GH","abbanf@STANBIC.COM.GH","adjeteys@STANBIC.COM.GH","achamponge@STANBIC.COM.GH","amoyawp@STANBIC.COM.GH","oduro-ayisil@STANBIC.COM.GH","saeed-adamss@stanbic.com.gh","marteik@STANBIC.COM.GH","amponsahk@STANBIC.COM.GH","ibrahima2@STANBIC.COM.GH","nketian@STANBIC.COM.GH","boakyev@STANBIC.COM.GH","odonkore@STANBIC.COM.GH","yiadomn@STANBIC.COM.GH","owusur2@STANBIC.COM.GH","ziblimo@STANBIC.COM.GH","shalman-adoom@STANBIC.COM.GH","dentehe@STANBIC.COM.GH","afenyaf@STANBIC.COM.GH","brobbeyt@STANBIC.COM.GH","armahp2@STANBIC.COM.GH","asares@STANBIC.COM.GH","asamoahb3@STANBIC.COM.GH","konaduc2@STANBIC.COM.GH","adonur2@STANBIC.COM.GH","akweteyk@STANBIC.COM.GH","okinel@STANBIC.COM.GH","fomadzii@STANBIC.COM.GH","mohammeda5@STANBIC.COM.GH","annorr@STANBIC.COM.GH","mensahl3@STANBIC.COM.GH","ibrahimk@STANBIC.COM.GH","oseimensahm@STANBIC.COM.GH","cudjoei@STANBIC.COM.GH","buafulb@STANBIC.COM.GH","alhajiadamf@STANBIC.COM.GH","oppongl@STANBIC.COM.GH","baakoe2@STANBIC.COM.GH","agbovij@stanbic.com.gh","amegbep@stanbic.com.gh","ametepes@stanbic.com.gh","amissahm@stanbic.com.gh","cobbinaj@stanbic.com.gh","obengj@stanbic.com.gh","mensahg3@stanbic.com.gh","adi-blaya@stanbic.com.gh","BogobiriA@stanbic.com.gh","kudzinyap@stanbic.com.gh","LampteySD@stanbic.com.gh","puotierea@stanbic.com.gh","quaynors@stanbic.com.gh","asareg@stanbic.com.gh","appiahm@stanbic.com.gh","abdulaia2@stanbic.com.gh","djokotoj@stanbic.com.gh","baffoey@stanbic.com.gh","spioa@stanbic.com.gh","mohammedamins@stanbic.com.gh","OforiS@stanbic.com.gh","Ben-HabibC@stanbic.com.gh","Owusu-AnsahH@stanbic.com.gh","BoffahM@stanbic.com.gh","AminuN2@stanbic.com.gh","KadinchinaS2@stanbic.com.gh","FatawuY@stanbic.com.gh","aboagyes@stanbic.com.gh","goodmann@stanbic.com.gh"
+];
+
+/** Staff names with gender — full list (incl. Noora Ari Goodman & Doreen Danso) **/
+const PEOPLE = [
+  /* FEMALE */
+  {name:"Ama Wujangi",sex:"Female"},
+  {name:"Casandra Dapaah",sex:"Female"},
+  {name:"Rebecca Obieley Eghan",sex:"Female"},
+  {name:"Veronica Mawuena Aku Adukpo",sex:"Female"},
+  {name:"Christabel Aba Bondzewah Boison",sex:"Female"},
+  {name:"Annie Asimenu",sex:"Female"},
+  {name:"Mavis Gyamfi-Bediako",sex:"Female"},
+  {name:"Agnes Ivy Bimpeh Harrison",sex:"Female"},
+  {name:"Euphemia Taale Dakurah",sex:"Female"},
+  {name:"Maud Kukua Ofori-Dadzie",sex:"Female"},
+  {name:"Rita Harding",sex:"Female"},
+  {name:"Aboagyewaa Osei-Frimpong",sex:"Female"},
+  {name:"Beatrice Dewi Kweku-Duah",sex:"Female"},
+  {name:"Catherine Zeng",sex:"Female"},
+  {name:"Nana Offeibea Owusu-Adjei",sex:"Female"},
+  {name:"Sarah Bosomtwe",sex:"Female"},
+  {name:"Sandalia Betintiche Ziblim",sex:"Female"},
+  {name:"Portia Achiaa Asare",sex:"Female"},
+  {name:"Nazirat Nasirdeen",sex:"Female"},
+  {name:"Mawusuorm Mamle Kpene",sex:"Female"},
+  {name:"Adobea Amponsah Nsakie",sex:"Female"},
+  {name:"Rosemond Owiredu",sex:"Female"},
+  {name:"Prudence Ami Ackumey",sex:"Female"},
+  {name:"Sandra Ashirley Adjei",sex:"Female"},
+  {name:"Perkina Selasie Dzikunu",sex:"Female"},
+  {name:"Queen Xorla Aak-Ibrahim",sex:"Female"},
+  {name:"Catherine Mary Austin",sex:"Female"},
+  {name:"Evelyn Korkor lawerteh",sex:"Female"},
+  {name:"Bridget Boateng",sex:"Female"},
+  {name:"Priscilla Cynthia Essel",sex:"Female"},
+  {name:"Nora Irene Ghartey",sex:"Female"},
+  {name:"Winnie Nuerki Apenahier",sex:"Female"},
+  {name:"Portia Ajuiley Dan-Braimah",sex:"Female"},
+  {name:"Gifty Adjepong",sex:"Female"},
+  {name:"Umme-Salma Alhassan",sex:"Female"},
+  {name:"Esther Achampong",sex:"Female"},
+  {name:"Loretta Oduro-Ayisi",sex:"Female"},
+  {name:"Salimatu Saeed-Adams",sex:"Female"},
+  {name:"Aruba Ibrahim",sex:"Female"},
+  {name:"Rosemond Achiaa Owusu",sex:"Female"},
+  {name:"Mary Yayra Shalman-Adoo",sex:"Female"},
+  {name:"Theresah Serwaa Brobbey",sex:"Female"},
+  {name:"Bridgette Asamoah",sex:"Female"},
+  {name:"Linda Naa Korkoi Okine",sex:"Female"},
+  {name:"Rosemary Twumwaa Annor",sex:"Female"},
+  {name:"Leticia Mensah",sex:"Female"},
+  {name:"Kubura Adizatu Khadija Ibrahim",sex:"Female"},
+  {name:"Bertha Buaful",sex:"Female"},
+  {name:"Fatimata Adam",sex:"Female"},
+  {name:"Loretta Oppong",sex:"Female"},
+  {name:"Eudel Nako Baako",sex:"Female"},
+  {name:"Dedei-Agbovi Juliana",sex:"Female"},
+  {name:"Ametepe Salomey",sex:"Female"},
+  {name:"Amissah Mabel",sex:"Female"},
+  {name:"Cobbina Jacqueline",sex:"Female"},
+  {name:"Obeng Juliet",sex:"Female"},
+  {name:"Mensah Geraldine",sex:"Female"},
+  {name:"Adi-Blay Shilaynn Adobea",sex:"Female"},
+  {name:"Kudzinya Paula Selorm",sex:"Female"},
+  {name:"Lamptey Sheila Dansoa",sex:"Female"},
+  {name:"Puotiere Angela Batiere",sex:"Female"},
+  {name:"MohammedAmin Su-ad",sex:"Female"},
+  {name:"Ofori Sarah",sex:"Female"},
+  {name:"Ben-Habib Claudia",sex:"Female"},
+  {name:"Aminu Nimatu",sex:"Female"},
+  {name:"Kadinchina Sandra",sex:"Female"},
+  {name:"Noora Ari Goodman",sex:"Female"},
+  {name:"Doreen Danso",sex:"Female"},
+
+  /* MALE */
+  {name:"Charles Kofi Adams",sex:"Male"},
+  {name:"Christian Dordzie",sex:"Male"},
+  {name:"Geoffrey Dafliso",sex:"Male"},
+  {name:"Bernard Opoku Adu-Gyamfi",sex:"Male"},
+  {name:"Peter Agbeko",sex:"Male"},
+  {name:"Daniel Adu",sex:"Male"},
+  {name:"Dominic Aidoo-Quarcoopome",sex:"Male"},
+  {name:"Atta Snr. Kutin-Boateng",sex:"Male"},
+  {name:"Tony Michael",sex:"Male"},
+  {name:"Michael Diattah Puopila",sex:"Male"},
+  {name:"William Newman",sex:"Male"},
+  {name:"Richard Aryeetey",sex:"Male"},
+  {name:"Philemon Sumbo",sex:"Male"},
+  {name:"Nana Kow Bediako Dadson",sex:"Male"},
+  {name:"Sadik Inusah",sex:"Male"},
+  {name:"Yaw Njorgnab",sex:"Male"},
+  {name:"Kelvin Odartey Wellington",sex:"Male"},
+  {name:"Eliasu Alhassan",sex:"Male"},
+  {name:"Stephen Okine",sex:"Male"},
+  {name:"Richard Pobi",sex:"Male"},
+  {name:"Gordon Atsunyo",sex:"Male"},
+  {name:"Michael Dawfor",sex:"Male"},
+  {name:"Kartey Osah",sex:"Male"},
+  {name:"Daniel Afriyie Kodua",sex:"Male"},
+  {name:"Kofi Anani Aggor",sex:"Male"},
+  {name:"Emmanuel Quashie",sex:"Male"},
+  {name:"George Frimpong Okyere",sex:"Male"},
+  {name:"Augustine Manu",sex:"Male"},
+  {name:"Simon Onia",sex:"Male"},
+  {name:"William Offei Parry",sex:"Male"},
+  {name:"Abdul-Kadiri Mohammed",sex:"Male"},
+  {name:"Michael Leslie Tsiri",sex:"Male"},
+  {name:"Fernand Philippe Kambire Sey",sex:"Male"},
+  {name:"Calvin Femi McEstod-Dotse",sex:"Male"},
+  {name:"Felix Tettey",sex:"Male"},
+  {name:"Kofi Owusu Achiaw Bimpeh",sex:"Male"},
+  {name:"Fawzan Bamba Hassan",sex:"Male"},
+  {name:"Joseph Ofori Agyemang",sex:"Male"},
+  {name:"Isaac Agyei-Owusu",sex:"Male"},
+  {name:"John Korku Jaisey",sex:"Male"},
+  {name:"Richmond Amoquandoh-Ocran",sex:"Male"},
+  {name:"Samuel Kojo Addo",sex:"Male"},
+  {name:"Kwame Agyenim Boateng",sex:"Male"},
+  {name:"Emmanuel Berko Takyi",sex:"Male"},
+  {name:"Samuel-David Aduama",sex:"Male"},
+  {name:"Daniel Mawuli Dorworshie",sex:"Male"},
+  {name:"Maxwell Biney Quarshie",sex:"Male"},
+  {name:"Ellis Aryeequaye Aggaine Addo-Quaye",sex:"Male"},
+  {name:"Emmanuel Bortey BORKETEY",sex:"Male"},
+  {name:"Yussif Kassim",sex:"Male"},
+  {name:"Stephen Essuah Nyarko",sex:"Male"},
+  {name:"George Ampah",sex:"Male"},
+  {name:"Ahmed Iddrisu Mutawakil",sex:"Male"},
+  {name:"Prince Yeboah Acheampong",sex:"Male"},
+  {name:"Abdul-Basit Wunpini Fuseini",sex:"Male"},
+  {name:"Christopher Adjei Laryea",sex:"Male"},
+  {name:"Yakubu Sheini Yahaya",sex:"Male"},
+  {name:"Abdul-Halik Naporow Musah",sex:"Male"},
+  {name:"Kunim Akwetey Torgbor",sex:"Male"},
+  {name:"Derek Amarquaye Ayiku",sex:"Male"},
+  {name:"Thomas Romeo Ako-Nai",sex:"Male"},
+  {name:"Fred Konadu Achampong",sex:"Male"},
+  {name:"Frank Kwesi Abban",sex:"Male"},
+  {name:"Samuel Ala Adjetey",sex:"Male"},
+  {name:"Pierre Barrad Amoyaw",sex:"Male"},
+  {name:"Kelvin Nii Martey Martei",sex:"Male"},
+  {name:"Robert Amponsah",sex:"Male"},
+  {name:"Nana Yaw Nketia",sex:"Male"},
+  {name:"Emmanuel Boakye",sex:"Male"},
+  {name:"Jacob Odonkor",sex:"Male"},
+  {name:"Nana Asamoah Yiadom",sex:"Male"},
+  {name:"Osman Ziblim",sex:"Male"},
+  {name:"Eric Denteh",sex:"Male"},
+  {name:"Francis Junior Afenya",sex:"Male"},
+  {name:"Prince Quaye Armah",sex:"Male"},
+  {name:"Samuel Asare",sex:"Male"},
+  {name:"Charles Adu Konadu",sex:"Male"},
+  {name:"Richmond Adonu",sex:"Male"},
+  {name:"Kelvin Akwetey",sex:"Male"},
+  {name:"Israel Eli Fomadzi",sex:"Male"},
+  {name:"Abdul-Fatawu Mohammed",sex:"Male"},
+  {name:"Michael Osei Mensah",sex:"Male"},
+  {name:"Isaac Cudjoe",sex:"Male"},
+  {name:"Amegbe Philip",sex:"Male"},
+  {name:"Bogobiri Adiza Mohammed",sex:"Male"},
+  {name:"Quaynor Samuel William",sex:"Male"},
+  {name:"Asare George Otibu",sex:"Male"},
+  {name:"Appiah  Adam Muzaffar",sex:"Male"},
+  {name:"Abdulai Abdul-Manan",sex:"Male"},
+  {name:"Djokoto Jesse",sex:"Male"},
+  {name:"BAFFOE Yaw",sex:"Male"},
+  {name:"Spio Anthony Prince",sex:"Male"},
+  {name:"Owusu-Ansah Huldah",sex:"Male"},
+  {name:"Adu Boffah Michael",sex:"Male"},
+  {name:"Yakubu  Abdul Fatawu",sex:"Male"},
+  {name:"Aboagye Stephen",sex:"Male"}
+];
+
+/** Firebase config (your new project) **/
+const firebaseConfig = {
+  apiKey: "AIzaSyDBI06-LS3IlwHsgI3wbLns7gZl0WIqnnE",
+  authDomain: "trip-pairings.firebaseapp.com",
+  databaseURL: "https://trip-pairings-default-rtdb.firebaseio.com",
+  projectId: "trip-pairings",
+  storageBucket: "trip-pairings.firebasestorage.app",
+  messagingSenderId: "392441150231",
+  appId: "1:392441150231:web:f2c3e63c8a1b1514771552",
+  measurementId: "G-Y7PKJW28WK"
+};
+
+/* ===================== APP STATE ===================== */
+let currentEmail = "";
+let currentGender = "";
+let isAdminUser = false;
+let yourChoices, pairChoices;
+let usedNames = new Set();    // built from remote on login
+let records = [];             // local cache of remote rows
+
+/* ===================== UI HOOKS ===================== */
+const loginCard = document.getElementById("loginCard");
+const formCard  = document.getElementById("formCard");
+const thankCard = document.getElementById("thankCard");
+const adminCard = document.getElementById("adminCard");
+
+const emailInput= document.getElementById("emailInput");
+const genderSel = document.getElementById("genderSelect");
+const loginBtn  = document.getElementById("loginBtn");
+const loginMsg  = document.getElementById("loginMsg");
+
+const yourSel   = document.getElementById("yourName");
+const pairSel   = document.getElementById("pairName");
+const doneBtn   = document.getElementById("doneBtn");
+const statusEl  = document.getElementById("status");
+
+const resetLocal= document.getElementById("resetLocal");
+const showData  = document.getElementById("showData");
+const tableWrap = document.getElementById("tableWrap");
+
+const downloadBtn = document.getElementById("downloadBtn");
+const adminBtn    = document.getElementById("adminBtn");
+
+const adminRefreshBtn   = document.getElementById("adminRefreshBtn");
+const adminExportCsvBtn = document.getElementById("adminExportCsvBtn");
+const adminTableWrap    = document.getElementById("adminTableWrap");
+const adminDataMode     = document.getElementById("adminDataMode");
+
+/* ===================== FIREBASE INIT ===================== */
+firebase.initializeApp(firebaseConfig);
+
+// Ensure an authenticated session (Anonymous)
+firebase.auth().signInAnonymously().catch(console.error);
+
+// DB helpers
+const db = () => firebase.database();
+const pairsRef = () => db().ref("pairings"); // all submissions live here
+
+/* ===================== HELPERS ===================== */
+function namesByGender(g){ return PEOPLE.filter(p => p.sex === g).map(p => p.name); }
+
+async function fetchAllRows(){
+  const snap = await pairsRef().get(); // once
+  const rows = [];
+  snap.forEach(ch => rows.push(ch.val()));
+  return rows;
+}
+async function rebuildUsedFromRemote(){
+  const rows = await fetchAllRows();
+  records = rows;
+  const set = new Set();
+  rows.forEach(r => { if(r.name) set.add(r.name); if(r.partner) set.add(r.partner); });
+  usedNames = set;
+}
+
+async function remoteSubmit(row){
+  await pairsRef().push(row);
+  return { ok:true };
+}
+
+/* ============== DROPDOWNS (Choices.js) ============== */
+function initDropdowns(){
+  yourChoices = new Choices(yourSel,{ searchEnabled:true, placeholder:true, shouldSort:true, searchPlaceholderValue:"Type to search…" });
+  pairChoices = new Choices(pairSel,{ searchEnabled:true, placeholder:true, shouldSort:true, searchPlaceholderValue:"Type to search…" });
+  refreshDropdowns(true);
+}
+function refreshDropdowns(preserve=false){
+  const meValue = yourChoices ? yourChoices.getValue(true) : "";
+  const partnerValue = pairChoices ? pairChoices.getValue(true) : "";
+
+  const pool = namesByGender(currentGender);
+  const available = pool.filter(n => !usedNames.has(n));
+
+  yourChoices.clearChoices();
+  yourChoices.setChoices( available.map(n=>({value:n,label:n})), 'value','label', false );
+  if(preserve && meValue && available.includes(meValue)) yourChoices.setChoiceByValue(meValue);
+
+  const partnerAvail = available.filter(n => n !== (meValue || ''));
+  pairChoices.clearChoices();
+  pairChoices.setChoices( partnerAvail.map(n=>({value:n,label:n})), 'value','label', false );
+  if(preserve && partnerValue && partnerAvail.includes(partnerValue)) pairChoices.setChoiceByValue(partnerValue);
+}
+
+/* ===================== LOGIN ===================== */
+loginBtn.onclick = async () => {
+  const email = (emailInput.value || "").trim().toLowerCase();
+  currentGender = genderSel.value || "";
+  const allow = EMAIL_ALLOWLIST.map(e => (e||"").toLowerCase());
+  isAdminUser = ADMIN_EMAILS.map(e => (e||"").toLowerCase()).includes(email);
+
+  if(!currentGender){ loginMsg.textContent = "Please select your gender."; return; }
+  if(!email){ loginMsg.textContent = "Please enter your email."; return; }
+  if(!isAdminUser && EMAIL_ALLOWLIST.length && !allow.includes(email)){
+    loginMsg.textContent = "Email not recognized."; return;
+  }
+
+  // Toggle admin-only quick buttons
+  if (isAdminUser) { downloadBtn.classList.remove("hidden"); adminBtn.classList.remove("hidden"); }
+  else { downloadBtn.classList.add("hidden"); adminBtn.classList.add("hidden"); }
+
+  // Pull latest global state
+  try { await rebuildUsedFromRemote(); } catch(e){ console.warn(e); }
+
+  // Has this email already submitted?
+  const hasSubmitted = records.some(r => (r.email||"").toLowerCase() === email);
+
+  currentEmail = email;
+  loginMsg.textContent = "";
+  loginCard.classList.add("hidden");
+
+  // Admins can see the form (but prevent double-submit)
+  if (isAdminUser) {
+    formCard.classList.remove("hidden");
+    initDropdowns();
+    if (hasSubmitted) {
+      doneBtn.disabled = true;
+      statusEl.textContent = "You have already submitted. Use Admin/CSV (top-right) to view data.";
+    } else {
+      doneBtn.disabled = false;
+      statusEl.textContent = "";
+    }
+    yourSel.addEventListener('change', () => refreshDropdowns(true));
+    return;
+  }
+
+  // Non-admins: if already submitted, show Thank You only
+  if (hasSubmitted) { thankCard.classList.remove("hidden"); return; }
+
+  formCard.classList.remove("hidden");
+  initDropdowns();
+  yourSel.addEventListener('change', () => refreshDropdowns(true));
+};
+
+/* ===================== SUBMIT ===================== */
+doneBtn.onclick = async () => {
+  statusEl.textContent = "";
+  const name = yourChoices.getValue(true);
+  const partner = pairChoices.getValue(true);
+
+  if(!name || !partner){ statusEl.textContent = "Please select both names."; return; }
+  if(name === partner){ statusEl.textContent = "You cannot select the same person for both fields."; return; }
+
+  // Double-check latest global state before accepting (prevents race)
+  try { await rebuildUsedFromRemote(); } catch(e){ console.warn(e); }
+  if (usedNames.has(name) || usedNames.has(partner)){
+    statusEl.textContent = "One of the names has just been taken. Please choose again.";
+    refreshDropdowns(true);
+    return;
+  }
+
+  const row = { email: currentEmail, name, partner, gender: currentGender, time: new Date().toISOString() };
+
+  try {
+    await remoteSubmit(row);
+  } catch(e){
+    console.error(e);
+    statusEl.textContent = "Network error saving your selection. Try again.";
+    return;
+  }
+
+  // Update local view; thank you page
+  usedNames.add(name); usedNames.add(partner);
+  records.push(row);
+  refreshDropdowns(true);
+  formCard.classList.add("hidden");
+  thankCard.classList.remove("hidden");
+};
+
+/* ============== LOCAL DEBUG BUTTONS ============== */
+resetLocal.onclick = () => {
+  usedNames = new Set();
+  records = [];
+  refreshDropdowns(true);
+  tableWrap.innerHTML = "";
+  alert("Local cache cleared. (Note: global data remains in Firebase.)");
+};
+showData.onclick = () => {
+  if(records.length === 0){ tableWrap.innerHTML = "<p class='note'>No cached records yet.</p>"; return; }
+  const rows = records.map(r => `<tr><td>${r.email||""}</td><td>${r.name||""}</td><td>${r.partner||""}</td><td>${r.gender||""}</td><td>${r.time||""}</td></tr>`).join("");
+  tableWrap.innerHTML = `<table><thead><tr><th>Email</th><th>Name</th><th>Partner</th><th>Gender</th><th>Time</th></tr></thead><tbody>${rows}</tbody></table>`;
+};
+
+/* ============== ADMIN CONSOLE (live) ============== */
+let adminListenerAttached = false;
+
+function showAdminConsole(){
+  if (!isAdminUser) { alert("Admin access only."); return; }
+  loginCard.classList.add("hidden");
+  formCard.classList.add("hidden");
+  thankCard.classList.add("hidden");
+  adminCard.classList.remove("hidden");
+  adminDataMode.textContent = "REMOTE (all devices)";
+
+  if (!adminListenerAttached) {
+    adminListenerAttached = true;
+    adminTableWrap.innerHTML = "<p class='note'>Loading…</p>";
+    pairsRef().on("value", (snap) => {
+      const rows = [];
+      snap.forEach(ch => rows.push(ch.val()));
+      renderAdminRows(rows);
+      // Keep local caches fresh too:
+      records = rows;
+      const set = new Set();
+      rows.forEach(r => { if(r.name) set.add(r.name); if(r.partner) set.add(r.partner); });
+      usedNames = set;
+    }, (err)=> {
+      console.error(err);
+      adminTableWrap.innerHTML = "<p class='err'>Failed to load live data.</p>";
+    });
+  }
+}
+function renderAdminRows(rows){
+  if(!rows.length){ adminTableWrap.innerHTML = "<p class='note'>No records yet.</p>"; return; }
+  rows.sort((a,b)=> (b.time||"").localeCompare(a.time||""));
+  const head = "<thead><tr><th>Email</th><th>Name</th><th>Partner</th><th>Gender</th><th>Time</th></tr></thead>";
+  const body = rows.map(r =>
+    `<tr><td>${r.email||""}</td><td>${r.name||""}</td><td>${r.partner||""}</td><td>${r.gender||""}</td><td>${r.time||""}</td></tr>`
+  ).join("");
+  adminTableWrap.innerHTML = `<table>${head}<tbody>${body}</tbody></table>`;
+}
+adminBtn.onclick = showAdminConsole;
+adminRefreshBtn.onclick = async () => {
+  const rows = await fetchAllRows();
+  renderAdminRows(rows);
+};
+
+/* ============== CSV (admins only) ============== */
+downloadBtn.onclick = async () => {
+  if (!isAdminUser) { alert("CSV download is restricted to admins."); return; }
+  const rows = await fetchAllRows();
+  if (!rows.length){ alert("No records yet."); return; }
+  let out = "email,name,partner,gender,time\n";
+  rows.forEach(r => {
+    out += [r.email||"", r.name||"", r.partner||"", r.gender||"", r.time||""]
+      .map(v => `"${String(v).replace(/"/g,'""')}"`).join(",") + "\n";
+  });
+  const blob = new Blob([out], {type:"text/csv;charset=utf-8"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = "pairings.csv"; a.click();
+  URL.revokeObjectURL(url);
+};
+</script>
+
+</body>
+</html>
